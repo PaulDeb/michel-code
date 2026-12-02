@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>Michel Code</title>
+  <link rel="stylesheet" href="xterm.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header id="top">
+    <div id="brand"><img id="logo" src="michel-code-icon.svg" alt="" /><b>Michel Code</b><span id="profiles" class="hidden"></span><span id="counts"></span></div>
+    <div id="views">
+      <button data-group="state">Par état</button>
+      <button data-group="project">Par projet</button>
+      <button id="toggle-list" title="Afficher / masquer la liste (Ctrl+Shift+L)">▾</button>
+    </div>
+  </header>
+  <section id="list"></section>
+  <section id="runner" class="panel hidden"></section>
+  <div id="backdrop" class="hidden"></div>
+  <form id="newtask" autocomplete="off">
+    <div class="title">Nouvelle tâche</div>
+    <span class="prompt">❯</span>
+    <input id="task" placeholder="Nouvelle tâche… (Entrée seule : session vide)" />
+    <select id="project" title="Projet de la nouvelle session"></select>
+  </form>
+  <section id="todos" class="panel hidden"></section>
+  <main id="terms"><div id="empty">Choisis une session dans la liste, ou écris une tâche ci-dessus.</div></main>
+  <section id="tools" class="panel hidden"></section>
+  <footer id="status"></footer>
+  <div id="notice" class="hidden"></div>
+  <script src="renderer.js"></script>
+</body>
+</html>

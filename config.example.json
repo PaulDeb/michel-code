@@ -1,0 +1,17 @@
+{
+  "defaultProfile": "Pro",
+  "profiles": {
+    "Pro": {
+      "repoRoots": ["~/source/repos"]
+    },
+    "Perso": {
+      "repoRoots": ["~/Documents/perso"],
+      "repos": [{ "name": "michel-code", "path": "~/Documents/perso/michel-code" }]
+    }
+  },
+  "agentsGroupBy": "project",
+  "recentSessions": 8,
+  "terminalStatusLine": false,
+  "blockAgentView": true,
+  "blockedKeys": ["ctrl+z"]
+}

@@ -1,0 +1,8 @@
+node_modules
+dist
+
+# Fichiers de démo produits pendant le développement (captures, vidéos)
+Claude outputs/
+
+# Journaux
+*.log
