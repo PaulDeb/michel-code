@@ -7,7 +7,7 @@
  * line and hooks declared with `--settings`, which call ccp-bridge.cjs, which
  * posts to the small local server below.
  */
-import { app, BrowserWindow, ipcMain, shell, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, dialog, clipboard } from 'electron';
 import { createServer, type IncomingMessage } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
@@ -16,7 +16,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as pty from 'node-pty';
-import { listSessions, deleteSession } from '@anthropic-ai/claude-agent-sdk';
+import { listSessions, deleteSession, getSessionInfo, renameSession } from '@anthropic-ai/claude-agent-sdk';
 import { loadConfig, discoverRepos, expand } from '../../src/core/config.js';
 import { readGit, type GitInfo } from '../../src/core/git.js';
 import { Runner, terminalCommand } from './runs.js';
@@ -353,8 +353,49 @@ function snapshot() {
 }
 let pending: NodeJS.Timeout | undefined;
 function changed(now = false) {
+  saveOpen();
   if (now) { clearTimeout(pending); pending = undefined; return send('state', snapshot()); }
   if (!pending) pending = setTimeout(() => { pending = undefined; send('state', snapshot()); }, 80);
+}
+
+// ── open sessions, reopened at the next launch ──
+// Written as tabs open, close or get renamed (not at quit: a crash keeps the list too).
+type SavedTab = { sessionId: string; cwd: string; title: string; profile?: string; createdAt: number };
+const openFile = () => join(app.getPath('userData'), 'open-sessions.json');
+const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+let restored = false;   // nothing is written before the saved list is read back
+let savedJson = '';
+function saveOpen() {
+  if (!restored) return;
+  const list: SavedTab[] = tabs.filter(t => isUuid(t.sessionId))
+    .map(t => ({ sessionId: t.sessionId!, cwd: t.cwd, title: t.title, profile: t.profile, createdAt: t.createdAt }));
+  const json = JSON.stringify({ active: tabs.find(t => t.id === activeTab)?.sessionId, tabs: list });
+  if (json === savedJson) return;
+  savedJson = json;
+  try { writeFileSync(openFile(), json); } catch { /* read-only profile: no restore next time */ }
+}
+/** Resumes the sessions that were open when Michel Code last closed. */
+async function restoreOpen() {
+  let saved: { active?: string; tabs?: SavedTab[] } = {};
+  try { saved = JSON.parse(readFileSync(openFile(), 'utf8')); } catch { /* first launch */ }
+  const list = Array.isArray(saved.tabs) ? saved.tabs : [];
+  // Read in parallel, opened in the saved order.
+  const infos = await Promise.all(list.map(s => (isUuid(s?.sessionId) && typeof s.cwd === 'string' && existsSync(s.cwd)
+    ? getSessionInfo(s.sessionId, { dir: s.cwd }).catch(() => undefined) : Promise.resolve(undefined))));
+  list.forEach((s, i) => {
+    const info = infos[i];
+    // No transcript: a session where nothing was sent yet, or deleted since.
+    if (!info || tabs.some(t => t.sessionId === s.sessionId)) return;
+    newTab(s.cwd, {
+      resume: s.sessionId, title: info.customTitle || s.title || info.summary || info.firstPrompt,
+      createdAt: typeof s.createdAt === 'number' ? s.createdAt : info.createdAt ?? info.lastModified,
+      profile: typeof s.profile === 'string' ? s.profile : undefined,
+    });
+  });
+  const active = tabs.find(t => t.sessionId === saved.active);
+  if (active) activeTab = active.id;
+  restored = true;
+  changed(true);
 }
 
 async function refreshExisting() {
@@ -442,6 +483,53 @@ ipcMain.handle('delete-session', async (_e, o: { tabId?: string; sessionId?: str
   }
   return { ok: true, note: 'Session supprimée' };
 });
+/** Details of a session for the info sheet: an open tab and/or its transcript. */
+ipcMain.handle('session-info', async (_e, o: { tabId?: string; sessionId?: string }) => {
+  const tab = tabs.find(t => (o.tabId && t.id === o.tabId) || (o.sessionId && t.sessionId === o.sessionId));
+  const sessionId = o.sessionId ?? tab?.sessionId;
+  const e = existing.find(x => x.sessionId === sessionId);
+  const dir = tab?.cwd ?? e?.cwd;
+  const info = sessionId ? await getSessionInfo(sessionId, dir ? { dir } : undefined).catch(() => undefined) ?? e : undefined;
+  return {
+    title: tab?.title ?? (info?.customTitle || info?.summary || info?.firstPrompt || sessionId || ''),
+    sessionId, cwd: dir ?? info?.cwd,
+    branch: tab?.git?.branch ?? info?.gitBranch,
+    createdAt: info?.createdAt ?? tab?.createdAt, lastModified: info?.lastModified,
+    fileSize: info?.fileSize, firstPrompt: info?.firstPrompt, tag: info?.tag,
+    state: tab?.state, model: tab?.status?.model?.display_name, transcript: tab?.status?.transcript_path,
+  };
+});
+
+/**
+ * Renames a session. A running `claude` keeps its own title and writes it back to the transcript,
+ * so it is renamed with its /rename command; otherwise the SDK appends the title to the transcript.
+ */
+ipcMain.handle('rename-session', async (_e, o: { tabId?: string; sessionId?: string; cwd?: string }, title: string) => {
+  const name = String(title ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!name) return { ok: false, error: 'Nom vide' };
+  const tab = tabs.find(t => (o.tabId && t.id === o.tabId) || (o.sessionId && t.sessionId === o.sessionId));
+  if (tab?.pty && tab.state !== 'exited') {
+    if (tab.state === 'starting' || tab.state === 'input')
+      return { ok: false, error: 'Claude attend une réponse dans cette session : réponds-lui, puis renomme.' };
+    tab.pty.write(`/rename ${name}`);
+    setTimeout(() => tab.pty?.write('\r'), 150);
+    tab.title = name;
+    changed(true);
+    return { ok: true };
+  }
+  const sessionId = o.sessionId ?? tab?.sessionId;
+  if (tab) { tab.title = name; changed(true); }
+  if (!sessionId) return { ok: true };
+  const dir = o.cwd ?? tab?.cwd;
+  try {
+    await renameSession(sessionId, name, dir ? { dir } : undefined).catch(err => (dir ? renameSession(sessionId, name) : Promise.reject(err)));
+  } catch (err) {
+    return { ok: false, error: (err as Error).message ?? String(err) };
+  }
+  await refreshExisting();
+  return { ok: true };
+});
+
 ipcMain.handle('runner-targets', (_e, root: string, refresh?: boolean) => runner.list(root, refresh));
 ipcMain.on('run-start', (_e, root: string, id: string) => { void runner.start(root, id); });
 ipcMain.on('run-stop', (_e, id: string) => { void runner.find(id)?.stop(); });
@@ -467,6 +555,9 @@ ipcMain.handle('pick-folder', async () => {
 });
 ipcMain.on('set-group', (_e, g: 'state' | 'project') => { cfg.agentsGroupBy = g; changed(); });
 ipcMain.on('open-external', (_e, url: string) => { if (/^https?:\/\//.test(url)) void shell.openExternal(url); });
+// The clipboard is no longer reachable from the preload (Electron 45), so it goes through here.
+ipcMain.handle('clipboard-read', async () => (await clipboard.readText()) ?? '');
+ipcMain.handle('clipboard-write', async (_e, t: string) => { if (typeof t === 'string') await clipboard.writeText(t); });
 
 // ───────────────────────── app ─────────────────────────
 
@@ -509,6 +600,7 @@ app.whenReady().then(async () => {
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) void shell.openExternal(url); return { action: 'deny' }; });
   await win.loadFile(join(here, 'index.html'));
   await refreshExisting();
+  await restoreOpen();
   setInterval(() => void refreshExisting(), 30_000);
   setInterval(() => void refreshGit(), 5_000);
   // `npm start -- <folder>` opens a new session in that folder.

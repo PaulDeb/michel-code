@@ -15,6 +15,10 @@ type Tab = {
   status?: any; git?: { branch: string; staged: number; modified: number; untracked: number } | null; exitCode?: number;
 };
 type Existing = { sessionId: string; title: string; summary: string; cwd: string; lastModified: number; createdAt: number; branch?: string };
+type SessionInfo = {
+  title: string; sessionId?: string; cwd?: string; branch?: string; createdAt?: number; lastModified?: number;
+  fileSize?: number; firstPrompt?: string; tag?: string; state?: TabState; model?: string; transcript?: string;
+};
 type Repo = { name: string; path: string };
 type ToolDetail = { name: string; input: Record<string, any>; output?: string; error?: string };
 type ProfileInfo = { name: string; repos: Repo[]; roots: string[] };
@@ -28,8 +32,10 @@ declare global {
       init(): Promise<State>; onState(cb: (s: State) => void): void; onData(cb: (id: string, d: string) => void): void;
       input(id: string, d: string): void; resize(id: string, c: number, r: number): void; setActive(id: string): void;
       openExisting(sid: string, profile?: string): void; newSession(cwd: string, prompt?: string, profile?: string): void; closeTab(id: string): void;
-      setGroup(g: 'state' | 'project'): void; openExternal(url: string): void; readClipboard(): string; writeClipboard(t: string): void;
+      setGroup(g: 'state' | 'project'): void; openExternal(url: string): void; readClipboard(): Promise<string>; writeClipboard(t: string): Promise<void>;
       deleteSession(o: { tabId?: string; sessionId?: string; cwd?: string }): Promise<{ ok: boolean; note?: string; error?: string }>;
+      sessionInfo(o: { tabId?: string; sessionId?: string }): Promise<SessionInfo>;
+      renameSession(o: { tabId?: string; sessionId?: string; cwd?: string }, title: string): Promise<{ ok: boolean; error?: string }>;
       pickFolder(): Promise<string | undefined>; setZoom(factor: number): void;
       toolDetail(tabId: string, toolId: string): Promise<ToolDetail | null>;
       runnerTargets(root: string, refresh?: boolean): Promise<RunTarget[]>; runStart(root: string, id: string): void; runStop(id: string): void;
@@ -112,7 +118,7 @@ type Term = { term: Terminal; fit: FitAddon; el: HTMLDivElement };
 const terms = new Map<string, Term>();
 
 function isAppShortcut(e: KeyboardEvent) {
-  return zoomStep(e) !== undefined || e.ctrlKey && e.shiftKey && ['ArrowUp', 'ArrowDown', 'KeyN', 'KeyW', 'KeyL', 'KeyP', 'KeyA', 'KeyO', 'KeyX', 'KeyT', 'KeyR'].includes(e.code) || (e.ctrlKey && e.code === 'Tab');
+  return zoomStep(e) !== undefined || (e.key === 'F2' && !e.ctrlKey && !e.shiftKey && !e.altKey) || e.ctrlKey && e.shiftKey && ['ArrowUp', 'ArrowDown', 'KeyN', 'KeyW', 'KeyL', 'KeyP', 'KeyA', 'KeyO', 'KeyX', 'KeyT', 'KeyR'].includes(e.code) || (e.ctrlKey && e.code === 'Tab');
 }
 
 /** "ctrl+z", "alt+left", "ctrl+shift+b"… → does this key event match? */
@@ -198,8 +204,16 @@ function termFor(id: string): Term {
     const blocked = (state.blockedKeys ?? []).find(k => matchesKey(e, k));
     if (blocked) { e.preventDefault(); notice(`${blocked} est bloqué dans Michel Code`); return false; }
     // Like Windows Terminal: Ctrl+C copies when text is selected, Ctrl+V pastes text.
-    if (e.ctrlKey && !e.shiftKey && e.code === 'KeyC' && term.hasSelection()) { window.ccp.writeClipboard(term.getSelection()); term.clearSelection(); return false; }
-    if (e.ctrlKey && !e.shiftKey && e.code === 'KeyV') { const txt = window.ccp.readClipboard(); if (txt) { term.paste(txt); return false; } }
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyC' && term.hasSelection()) {
+      e.preventDefault(); void window.ccp.writeClipboard(term.getSelection()); term.clearSelection(); return false;
+    }
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyV') {
+      e.preventDefault();
+      // Text is pasted here. Anything else (an image) is Claude Code's job: it reads the clipboard
+      // itself on Alt+V under Windows, and says "no image in clipboard" when there is nothing.
+      void window.ccp.readClipboard().then(txt => { if (txt) term.paste(txt); else window.ccp.input(id, '\x1bv'); }, () => window.ccp.input(id, '\x1bv'));
+      return false;
+    }
     return true;
   });
   t = { term, fit, el };
@@ -323,9 +337,10 @@ const CONFIRM = () => `<span class="warn">Supprimer définitivement ? ${showFull
 function deletable(html: string, key: string) {
   const confirm = deleting(key);
   const link = `<span class="del" data-del="${esc(key)}">${confirm ? 'confirmer' : 'supprimer'}</span>`;
+  const info = confirm ? '' : `<span class="info" data-info="${esc(key)}" title="Détails et renommage (i)">détails</span>`;
   return html.replace('<div class="row', `<div class="row${confirm ? ' confirm' : ''}`)
     .replace(/<span class="sum[^"]*">[\s\S]*?<\/span>(?=\s*<span class="age">)/, m => (confirm ? `<span class="sum">${CONFIRM()}</span>` : m))
-    .replace(/<\/div>\s*$/, `${link}</div>`);
+    .replace(/<\/div>\s*$/, `<span class="acts">${info}${link}</span></div>`);
 }
 async function requestDelete(key: string) {
   if (!deleting(key)) {
@@ -343,10 +358,13 @@ async function requestDelete(key: string) {
   notice(r.ok ? (r.note ?? 'Session supprimée') : `Suppression impossible : ${r.error}`);
 }
 
+/** Compact list (a session is open): the sessions running in this window, oldest first. */
+const openTabs = () => [...state.tabs].sort((a, b) => a.createdAt - b.createdAt);
+
 function renderList() {
   if (!showFull()) {
     // A session is open: only the sessions running in this window.
-    const tabs = [...state.tabs].sort((a, b) => a.createdAt - b.createdAt);
+    const tabs = openTabs();
     $('#list').innerHTML = `<div class="group compact">Sessions ouvertes<span class="n">${tabs.length}</span>`
       + `<span class="link" data-action="newtask" title="Ctrl+Shift+N">+ Nouvelle tâche</span>`
       + `<span class="link" data-action="browse" title="Ctrl+Shift+A">Toutes les sessions ▸</span></div>`
@@ -389,6 +407,8 @@ $('#list').addEventListener('click', e => {
   if (close) { window.ccp.closeTab(close.dataset.close!); return; }
   const del = el.closest('[data-del]') as HTMLElement | null;
   if (del) { void requestDelete(del.dataset.del!); return; }
+  const info = el.closest('[data-info]') as HTMLElement | null;
+  if (info) { void openInfo(info.dataset.info!); return; }
   const action = (el.closest('[data-action]') as HTMLElement | null)?.dataset.action;
   if (action === 'fold' || action === 'unfold') return foldAll(action === 'fold');
   if (action === 'newtask') return openTask();
@@ -823,7 +843,7 @@ function renderTaskBar() {
   const modal = taskModal;
   $('#newtask').classList.toggle('hidden', !showFull() && !modal);
   $('#newtask').classList.toggle('modal', modal);
-  $('#backdrop').classList.toggle('hidden', !modal);
+  $('#backdrop').classList.toggle('hidden', !modal && !infoFor);
   $<HTMLInputElement>('#task').placeholder = modal ? 'Nouvelle tâche… (Entrée : lancer · Échap : annuler)' : 'Nouvelle tâche… (Entrée seule : session vide)';
 }
 function openTask() {
@@ -837,7 +857,65 @@ function closeTask() {
   render();
   showActive(); // keyboard back to the terminal
 }
-$('#backdrop').addEventListener('mousedown', e => { e.preventDefault(); closeTask(); });
+$('#backdrop').addEventListener('mousedown', e => { e.preventDefault(); closeTask(); closeInfo(); });
+
+// ── session sheet: details (id, folder, dates…) and rename. i / F2 / "détails" on a row, F2 on the open session ──
+let infoFor: { tabId?: string; sessionId?: string; cwd?: string } | undefined;
+const dateTime = (t?: number) => (t ? new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : undefined);
+const size = (n?: number) => (n == null ? undefined : n < 1024 ? `${n} o` : n < 1048576 ? `${Math.round(n / 1024)} Ko` : `${(n / 1048576).toFixed(1)} Mo`);
+async function openInfo(key: string) {
+  const kind = key.slice(0, 1), id = key.slice(2);
+  const tab = kind === 't' ? state.tabs.find(t => t.id === id) : undefined;
+  const e = kind === 's' ? state.existing.find(x => x.sessionId === id) : undefined;
+  if (!tab && !e) return;
+  const target = { tabId: tab?.id, sessionId: tab?.sessionId ?? e?.sessionId, cwd: tab?.cwd ?? e?.cwd };
+  // Open at once with what the list knows, then fill in the details (reading the transcript can take a second).
+  infoFor = target;
+  pendingDelete = undefined;
+  const name = $<HTMLInputElement>('#info-name');
+  const initial = name.value = tab?.title ?? e?.title ?? '';
+  $('#info-fields').innerHTML = `<dt>ID</dt><dd>${esc(target.sessionId ?? '…')}</dd>`;
+  $('#info').classList.remove('hidden');
+  for (const t of terms.values()) t.term.blur();
+  render();
+  requestAnimationFrame(() => { name.focus(); name.select(); });
+  const i = await window.ccp.sessionInfo({ tabId: target.tabId, sessionId: target.sessionId });
+  if (infoFor !== target) return; // closed (or reopened on another session) meanwhile
+  const fields: [string, string | undefined, boolean?][] = [
+    ['ID', i.sessionId ?? 'pas encore attribué (aucun message envoyé)', !!i.sessionId],
+    ['Dossier', i.cwd, true],
+    ['Branche', i.branch],
+    ['État', i.state && [STATE_WORD[i.state], i.model].filter(Boolean).join(' · ')],
+    ['Créée', dateTime(i.createdAt)],
+    ['Modifiée', dateTime(i.lastModified)],
+    ['Taille', size(i.fileSize)],
+    ['Tag', i.tag],
+    ['Premier message', i.firstPrompt],
+    ['Transcription', i.transcript, true],
+  ];
+  $('#info-fields').innerHTML = fields.filter(([, v]) => v).map(([k, v, copy]) =>
+    `<dt>${k}</dt><dd${copy ? ` class="copy" data-copy="${esc(v!)}" title="Copier"` : ''}>${esc(v!)}</dd>`).join('');
+  if (name.value === initial && i.title !== initial) { name.value = i.title; name.select(); } // not edited yet
+}
+function closeInfo() {
+  if (!infoFor) return;
+  infoFor = undefined;
+  $('#info').classList.add('hidden');
+  render();
+  if (showFull()) applyCursor(); else showActive();
+}
+$('#info-fields').addEventListener('click', e => {
+  const v = (e.target as HTMLElement).closest<HTMLElement>('[data-copy]')?.dataset.copy;
+  if (v) window.ccp.writeClipboard(v).then(() => notice('Copié'), () => notice('Copie impossible'));
+});
+$('#info').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!infoFor) return;
+  const r = await window.ccp.renameSession(infoFor, $<HTMLInputElement>('#info-name').value);
+  if (!r.ok) return notice(r.error ?? 'Renommage impossible');
+  notice('Session renommée');
+  closeInfo();
+});
 $('#newtask').addEventListener('submit', e => {
   e.preventDefault();
   const input = $<HTMLInputElement>('#task');
@@ -851,12 +929,17 @@ $('#newtask').addEventListener('submit', e => {
 // ───────────────────────── keyboard ─────────────────────────
 
 function cycle(d: number) {
-  const ids = groups().flatMap(g => g.rows).filter((r): r is Extract<Row, { kind: 'tab' }> => r.kind === 'tab').map(r => r.tab.id);
+  // Same order as the list on screen: compact list when a session is open, groups otherwise.
+  const ids = showFull()
+    ? groups().flatMap(g => g.rows).filter((r): r is Extract<Row, { kind: 'tab' }> => r.kind === 'tab').map(r => r.tab.id)
+    : openTabs().map(t => t.id);
   if (!ids.length) return;
   const i = ids.indexOf(state.active ?? '');
   select(ids[(i + d + ids.length) % ids.length]);
 }
 window.addEventListener('keydown', e => {
+  // The session sheet owns the keyboard: keys go to its name field, Échap closes it.
+  if (infoFor) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeInfo(); } return; }
   if (runnerFocus && !browsing && !taskModal && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault(); e.stopPropagation();
     const items = runnerItems();
@@ -916,6 +999,7 @@ window.addEventListener('keydown', e => {
       return;
     }
     if (e.key === 'Delete' || e.key === 'Backspace') { stop(); if (listSel && /^[ts]:/.test(listSel)) void requestDelete(listSel); return; }
+    if ((e.key === 'i' || e.key === 'F2') && !e.shiftKey) { stop(); if (listSel && /^[ts]:/.test(listSel)) void openInfo(listSel); return; }
     if (e.key === '-') { stop(); return foldAll(true); }
     if (e.key === '+') { stop(); return foldAll(false); }
     if (browsing) { stop(); return; } // other keys: nothing, and nothing typed into a hidden prompt
@@ -924,6 +1008,7 @@ window.addEventListener('keydown', e => {
   e.preventDefault();
   const z = zoomStep(e);
   if (z !== undefined) return applyZoom(z);
+  if (e.key === 'F2') { if (state.active) void openInfo(`t:${state.active}`); return; }
   if (e.code === 'Tab') return cycle(e.shiftKey ? -1 : 1);
   if (e.code === 'ArrowUp') return cycle(-1);
   if (e.code === 'ArrowDown') return cycle(1);

@@ -68,6 +68,7 @@ Fichier : `%USERPROFILE%\.config\cc-portrait\config.json` (le chemin date de la 
 - **Au démarrage**, la liste complète montre tes sessions Claude Code récentes, par projet (8 par projet, puis « … N autres »), et à la fin les projets *Sans session*. Les sessions lancées par des outils via le SDK ne sont pas listées, comme dans le `/resume` du terminal.
 - **Quand une session est ouverte**, la liste devient compacte : seulement les sessions qui tournent dans Michel Code. `Ctrl+Shift+A` (ou « Toutes les sessions ▸ ») ouvre la liste complète, qui prend alors le clavier ; `Échap` ou un clic dans le terminal y revient.
 - **Ouvrir** : clic sur une session récente (`claude --resume`), sur un projet `+` (nouvelle session), ou sur une session ouverte (elle passe au premier plan). Une session qui tourne en arrière-plan (`claude --bg`) est rejointe avec `claude attach`.
+- **Réouverture** : les sessions ouvertes quand tu fermes Michel Code (ou s'il plante) sont reprises au lancement suivant, dans le même ordre, avec la même session au premier plan. Une session où rien n'a encore été envoyé n'est pas reprise (Claude Code ne l'a pas enregistrée). Ferme un onglet (`×`) pour qu'il ne revienne pas. La liste est dans `open-sessions.json`, dans le dossier de données de l'app (`%APPDATA%\Michel Code`, ou `Michel Code (dev)` pour la version de dev).
 - **Réduire un projet** : clic sur son nom, `←` / `→`, ou « Tout réduire ». C'est retenu d'un lancement à l'autre.
 - **Nouvelle tâche** : choisis le projet (tous les projets connus, plus « Autre dossier… »), écris la tâche, `Entrée`. Une session démarre et la tâche est envoyée dès que Claude Code est prêt ; `Entrée` sans texte ouvre une session vide. Dans une session, le bandeau est masqué : `Ctrl+Shift+N` l'ouvre au centre de la fenêtre.
 - **Supprimer une session** : « supprimer » au survol, `Suppr` dans la liste complète, ou `Ctrl+Shift+X` dans la session, puis une deuxième fois pour confirmer (dans les 5 secondes ; `Échap` annule). Michel Code ferme l'onglet, attend l'arrêt de `claude`, puis efface l'historique de la session (`~/.claude/projects`). **C'est définitif.** `×` ou `Ctrl+Shift+W` ferme seulement l'onglet.
@@ -89,19 +90,21 @@ Sous les sessions ouvertes, pour le projet de la session :
 ### Panneaux et barre d'état
 
 - **TÂCHES** : la liste `TodoWrite` de Claude, avec l'avancement.
+- **Fiche d'une session** : lien *détails* au survol d'une ligne, `i` ou `F2` dans la liste, `F2` sur la session ouverte. Elle montre l'ID et les autres informations (clic sur une valeur soulignée pour la copier) et permet de renommer la session. Une session ouverte est renommée avec la commande `/rename` de Claude Code, tapée dans son terminal : si tu avais commencé à écrire un message, il passe devant. Si Claude attend une réponse (permission, question), réponds d'abord.
 - **OUTILS & FICHIERS** : les derniers outils et les fichiers modifiés. Clic sur une ligne (ou `Ctrl+Shift+T`) pour le détail : commande et sortie pour Bash, lignes retirées / ajoutées pour Edit, contenu pour Write, motif pour Grep / Glob, erreur s'il a échoué.
 - **Barre d'état** : `[modèle] | dossier git:(branche*)`, puis le contexte, l'usage de la fenêtre de 5 h du forfait avec le temps avant reset, et le coût de la session. Elle remplace la status line du terminal.
 
 ### Terminal
 
-`Ctrl+C` copie s'il y a une sélection (sinon il interrompt Claude), `Ctrl+V` colle, `Shift+Entrée` fait un retour à la ligne dans le message, les liens sont cliquables. La barre de défilement n'apparaît que quand tu fais défiler. Quand `claude` s'arrête, `Entrée` le relance sur la même session.
+`Ctrl+C` copie s'il y a une sélection (sinon il interrompt Claude), `Ctrl+V` colle du texte ou une image (capture d'écran, image copiée), que Claude Code joint au message, `Shift+Entrée` fait un retour à la ligne dans le message, les liens sont cliquables. La barre de défilement n'apparaît que quand tu fais défiler. Quand `claude` s'arrête, `Entrée` le relance sur la même session.
 
 ## Raccourcis
 
 | Raccourci | Action |
 |---|---|
 | `Ctrl+Shift+↑` / `↓`, `Ctrl+Tab` | Session ouverte précédente / suivante |
-| `Ctrl+Shift+A` | Liste complète des sessions (au clavier : `↑↓` `PgUp` `PgDn` `Début` `Fin`, `Entrée` ouvrir, `←` `→` réduire / déplier, `Tab` par état / par projet, `-` `+` tout réduire / déplier, `Suppr` ×2 supprimer, `Échap` retour) |
+| `Ctrl+Shift+A` | Liste complète des sessions (au clavier : `↑↓` `PgUp` `PgDn` `Début` `Fin`, `Entrée` ouvrir, `←` `→` réduire / déplier, `Tab` par état / par projet, `-` `+` tout réduire / déplier, `i` ou `F2` détails et renommage, `Suppr` ×2 supprimer, `Échap` retour) |
+| `F2` | Fiche de la session ouverte : ID (clic pour copier), dossier, branche, dates, taille, transcription, et renommage (`Entrée`) |
 | `Ctrl+Shift+N` | Nouvelle tâche |
 | `Ctrl+Shift+W` | Fermer l'onglet |
 | `Ctrl+Shift+X` ×2 | Supprimer la session (définitif) |

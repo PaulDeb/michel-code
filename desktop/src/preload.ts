@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, clipboard, webFrame } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
 
 /** The only API the page gets: no Node, no fs, just these messages. */
 contextBridge.exposeInMainWorld('ccp', {
@@ -13,8 +13,10 @@ contextBridge.exposeInMainWorld('ccp', {
   closeTab: (id: string) => ipcRenderer.send('close-tab', id),
   setGroup: (g: 'state' | 'project') => ipcRenderer.send('set-group', g),
   openExternal: (url: string) => ipcRenderer.send('open-external', url),
-  readClipboard: () => clipboard.readText(),
+  readClipboard: () => ipcRenderer.invoke('clipboard-read'),
   deleteSession: (o: { tabId?: string; sessionId?: string; cwd?: string }) => ipcRenderer.invoke('delete-session', o),
+  sessionInfo: (o: { tabId?: string; sessionId?: string }) => ipcRenderer.invoke('session-info', o),
+  renameSession: (o: { tabId?: string; sessionId?: string; cwd?: string }, title: string) => ipcRenderer.invoke('rename-session', o, title),
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
   runnerTargets: (root: string, refresh?: boolean) => ipcRenderer.invoke('runner-targets', root, refresh),
   runStart: (root: string, id: string) => ipcRenderer.send('run-start', root, id),
@@ -23,6 +25,6 @@ contextBridge.exposeInMainWorld('ccp', {
   runLog: (id: string, n?: number) => ipcRenderer.invoke('run-log', id, n),
   runTerminal: (id: string) => ipcRenderer.send('run-terminal', id),
   toolDetail: (tabId: string, toolId: string) => ipcRenderer.invoke('tool-detail', tabId, toolId),
-  writeClipboard: (t: string) => clipboard.writeText(t),
+  writeClipboard: (t: string) => ipcRenderer.invoke('clipboard-write', t),
   setZoom: (factor: number) => webFrame.setZoomFactor(factor),
 });

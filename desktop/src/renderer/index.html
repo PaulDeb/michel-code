@@ -25,6 +25,12 @@
     <input id="task" placeholder="Nouvelle tâche… (Entrée seule : session vide)" />
     <select id="project" title="Projet de la nouvelle session"></select>
   </form>
+  <form id="info" class="hidden" autocomplete="off">
+    <div class="title">Session</div>
+    <input id="info-name" placeholder="Nom de la session" spellcheck="false" />
+    <dl id="info-fields"></dl>
+    <div class="foot">Entrée : renommer · clic sur une valeur soulignée : copier · Échap : fermer</div>
+  </form>
   <section id="todos" class="panel hidden"></section>
   <main id="terms"><div id="empty">Choisis une session dans la liste, ou écris une tâche ci-dessus.</div></main>
   <section id="tools" class="panel hidden"></section>
