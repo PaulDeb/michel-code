@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('ccp', {
   readClipboard: () => ipcRenderer.invoke('clipboard-read'),
   deleteSession: (o: { tabId?: string; sessionId?: string; cwd?: string }) => ipcRenderer.invoke('delete-session', o),
   sessionInfo: (o: { tabId?: string; sessionId?: string }) => ipcRenderer.invoke('session-info', o),
+  reposStatus: (profile: string, force?: boolean) => ipcRenderer.invoke('repos-status', profile, force),
+  onRepos: (cb: (profile: string, s: unknown) => void) => ipcRenderer.on('repos', (_e, profile, s) => cb(profile, s)),
   renameSession: (o: { tabId?: string; sessionId?: string; cwd?: string }, title: string) => ipcRenderer.invoke('rename-session', o, title),
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
   runnerTargets: (root: string, refresh?: boolean) => ipcRenderer.invoke('runner-targets', root, refresh),

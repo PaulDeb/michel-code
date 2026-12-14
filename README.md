@@ -90,9 +90,29 @@ Sous les sessions ouvertes, pour le projet de la session :
 ### Panneaux et barre d'état
 
 - **TÂCHES** : la liste `TodoWrite` de Claude, avec l'avancement.
-- **Fiche d'une session** : lien *détails* au survol d'une ligne, `i` ou `F2` dans la liste, `F2` sur la session ouverte. Elle montre l'ID et les autres informations (clic sur une valeur soulignée pour la copier) et permet de renommer la session. Une session ouverte est renommée avec la commande `/rename` de Claude Code, tapée dans son terminal : si tu avais commencé à écrire un message, il passe devant. Si Claude attend une réponse (permission, question), réponds d'abord.
+- **Fiche d'une session** : lien *détails* au survol d'une ligne, `i` ou `F2` dans la liste, `F2` sur la session ouverte. Elle montre l'ID et les autres informations (clic sur une valeur soulignée pour la copier) et permet de renommer la session. En tête, **Nom pour les autres sessions** : le nom par lequel une autre session Claude Code la joint (ses outils `ListAgents` / `SendMessage`) ; donne-le à l'autre session, par ex. « envoie le résultat à la session *Tests de robustesse* ». C'est ce nom l'adresse, pas l'ID (qui ne sert pas à ça). Il n'existe que pour une session en cours (où qu'elle tourne sur cette machine) ; la fiche prévient si une autre session porte le même nom, auquel cas renomme-la. La référence à 6 caractères que `ListAgents` affiche entre crochets n'est pas reprise : elle ne sert qu'à départager deux homonymes, et seulement si la session qui envoie vient de la lire dans sa propre liste. Une session ouverte est renommée avec la commande `/rename` de Claude Code, tapée dans son terminal : si tu avais commencé à écrire un message, il passe devant. Si Claude attend une réponse (permission, question), réponds d'abord.
 - **OUTILS & FICHIERS** : les derniers outils et les fichiers modifiés. Clic sur une ligne (ou `Ctrl+Shift+T`) pour le détail : commande et sortie pour Bash, lignes retirées / ajoutées pour Edit, contenu pour Write, motif pour Grep / Glob, erreur s'il a échoué.
 - **Barre d'état** : `[modèle] | dossier git:(branche*)`, puis le contexte, l'usage de la fenêtre de 5 h du forfait avec le temps avant reset, et le coût de la session. Elle remplace la status line du terminal.
+
+### Dépôts
+
+`Ctrl+Shift+G` ou le bouton ⎇ de l'en-tête : tous les projets du profil, avec pour chacun les liens vers le dépôt, ses PR et ses pipelines, les **PR ouvertes** (les tiennes, marquées *toi*, et celles où ta relecture est demandée, *relecture*, en premier) et la **dernière exécution de chaque pipeline** (réussie, en échec, en cours…, avec sa branche et sa date). Clic sur une ligne : la page de la PR ou de l'exécution dans le navigateur. Les listes longues sont repliées (tes PR, les pipelines en échec ou en cours restent visibles) ; « … N autres » les déplie. Le champ en haut filtre par dépôt, PR ou pipeline. `F5` rafraîchit, `Échap` ferme.
+
+- **GitHub** : via `gh`, avec ta connexion (`gh auth login`).
+- **Azure DevOps** : via son API, avec un jeton demandé à `az` (`az login`), gardé en mémoire et renouvelé avant expiration. Un appel par projet Azure DevOps pour les PR, un pour les exécutions : les pipelines d'un dépôt sont celles qui ont tourné récemment sur lui (500 dernières exécutions du projet).
+- **Autres hébergeurs** (GitLab…) : les liens seulement.
+- **Replier un dépôt** : clic sur son titre ; il ne garde que sa ligne (nom, résumé, liens). *Tout réduire* et *Tout déplier* en haut agissent sur tous les dépôts. Le choix est retenu d'un lancement à l'autre ; un filtre affiche les dépôts qu'il garde en entier.
+- Les données sont gardées 2 minutes : rouvrir la vue est immédiat ; ouverte, elle se met à jour toute seule. Rien n'est appelé tant que tu ne l'ouvres pas.
+
+### Réglages de l'interface
+
+`Ctrl+,` ou la roue dentée dans l'en-tête. Chaque choix s'applique tout de suite et est retenu d'un lancement à l'autre (la version installée et la version de dev ont chacune les leurs).
+
+- **Disposition** : un schéma de la fenêtre avec cinq zones, *Gauche*, *Haut*, *Bas* (au-dessus et au-dessous du terminal), *Droite* et *Masqués*. Glisse les blocs Sessions, RUNNER, Tâches et Outils et fichiers d'une zone à l'autre, ou dans une zone pour changer leur ordre ; la fenêtre suit. Au clavier, sur un bloc : `←` `→` change de zone, `↑` `↓` change l'ordre. La liste des sessions ne va pas dans *Masqués* (`Ctrl+Shift+L` la masque).
+- **Zones sur le côté** : pleine hauteur ; tire leur bord pour changer la largeur (double-clic : largeur par défaut). Une zone dont rien n'est affiché disparaît. Le terminal garde au moins 320 px : les colonnes rétrécissent avant lui.
+- **Afficher ou masquer** : le logo et le nom, les compteurs de l'en-tête, le résumé et l'âge dans la liste, et chacune des deux lignes de la barre d'état (les deux masquées : plus de barre).
+- **Dispositions enregistrées** : donne un nom à la disposition actuelle et `Entrée` (ou *Enregistrer*) ; le même nom la met à jour. Une disposition retient tout ce que règle ce panneau : zones, largeurs, ce qui est affiché. Clic (ou `Entrée`) pour en appliquer une, `×` (ou `Suppr`) pour la supprimer. `Ctrl+Shift+D` passe à la suivante, n'importe où dans l'app.
+- **Réinitialiser** revient aux réglages par défaut, sans toucher aux dispositions enregistrées.
 
 ### Terminal
 
@@ -112,6 +132,9 @@ Sous les sessions ouvertes, pour le projet de la session :
 | `Ctrl+Shift+R` | RUNNER au clavier : `↑↓←→` choisir, `Entrée` lancer ou voir les logs, `s` arrêter, `r` relancer, `t` logs dans Windows Terminal, `o` ouvrir l'URL, `Suppr` retirer un run arrêté, `Échap` retour |
 | `Ctrl+Shift+T` | OUTILS & FICHIERS au clavier : `↑↓` choisir, `Entrée` détail, `Échap` retour |
 | `Ctrl+Shift+L` | Masquer / afficher la liste |
+| `Ctrl+,` | Réglages de l'interface : disposition des blocs par glisser-déposer, ce qui est affiché, dispositions enregistrées (`Échap` ferme) |
+| `Ctrl+Shift+D` | Disposition enregistrée suivante |
+| `Ctrl+Shift+G` | Dépôts : liens, dernière exécution des pipelines, PR ouvertes (`F5` rafraîchir, `Échap` fermer) |
 | `Ctrl+Shift+P` | Liste par état / par projet |
 | `Ctrl+Shift++` / `-` / `0` | Zoom avant / arrière / 100 % (retenu) |
 | `Shift+Entrée` | Retour à la ligne dans le message |

@@ -9,32 +9,81 @@
 </head>
 <body>
   <header id="top">
-    <div id="brand"><img id="logo" src="michel-code-icon.svg" alt="" /><b>Michel Code</b><span id="profiles" class="hidden"></span><span id="counts"></span></div>
+    <div id="brand"><img id="logo" src="michel-code-icon.svg" alt="" /><b id="appname">Michel Code</b><span id="profiles" class="hidden"></span><span id="counts"></span></div>
     <div id="views">
       <button data-group="state">Par état</button>
       <button data-group="project">Par projet</button>
       <button id="toggle-list" title="Afficher / masquer la liste (Ctrl+Shift+L)">▾</button>
+      <button id="open-repos" title="Dépôts : liens, pipelines et PR ouvertes (Ctrl+Shift+G)">&#x2387;</button>
+      <button id="open-settings" title="Réglages de l'interface (Ctrl+,)">&#x2699;&#xFE0E;</button>
     </div>
   </header>
-  <section id="list"></section>
-  <section id="runner" class="panel hidden"></section>
+  <!-- Zones: the blocks (list, RUNNER, TÂCHES, OUTILS) are moved into them by applyUi (Réglages, Ctrl+,). -->
+  <div id="layout">
+    <aside id="zone-left" class="zone side"><div class="splitter" data-side="left" title="Tirer pour changer la largeur · double-clic : largeur par défaut"></div></aside>
+    <div id="center">
+      <div id="zone-top" class="zone">
+        <section id="list"></section>
+        <section id="runner" class="panel hidden"></section>
+        <section id="todos" class="panel hidden"></section>
+      </div>
+      <form id="newtask" autocomplete="off">
+        <div class="title">Nouvelle tâche</div>
+        <span class="prompt">❯</span>
+        <input id="task" placeholder="Nouvelle tâche… (Entrée seule : session vide)" />
+        <select id="project" title="Projet de la nouvelle session"></select>
+      </form>
+      <main id="terms"><div id="empty">Choisis une session dans la liste, ou écris une tâche ci-dessus.</div></main>
+      <div id="zone-bottom" class="zone"><section id="tools" class="panel hidden"></section></div>
+      <footer id="status"></footer>
+    </div>
+    <aside id="zone-right" class="zone side"><div class="splitter" data-side="right" title="Tirer pour changer la largeur · double-clic : largeur par défaut"></div></aside>
+  </div>
+  <div id="zone-hidden" class="zone" hidden></div>
+  <!-- Dépôts (Ctrl+Shift+G): links, last pipeline runs and open PRs of the profile's projects -->
+  <section id="repos" class="hidden">
+    <div class="rhead">
+      <span class="title">Dépôts</span><span id="repos-state"></span>
+      <input id="repos-filter" placeholder="Filtrer (dépôt, PR, pipeline)…" spellcheck="false" autocomplete="off" />
+      <span class="link" id="repos-fold">Tout réduire</span><span class="link" id="repos-unfold">Tout déplier</span>
+      <span class="link" id="repos-refresh" title="F5">Rafraîchir</span><span class="link" id="repos-close" title="Échap">Fermer</span>
+    </div>
+    <div id="repos-body"></div>
+  </section>
   <div id="backdrop" class="hidden"></div>
-  <form id="newtask" autocomplete="off">
-    <div class="title">Nouvelle tâche</div>
-    <span class="prompt">❯</span>
-    <input id="task" placeholder="Nouvelle tâche… (Entrée seule : session vide)" />
-    <select id="project" title="Projet de la nouvelle session"></select>
-  </form>
   <form id="info" class="hidden" autocomplete="off">
     <div class="title">Session</div>
     <input id="info-name" placeholder="Nom de la session" spellcheck="false" />
     <dl id="info-fields"></dl>
     <div class="foot">Entrée : renommer · clic sur une valeur soulignée : copier · Échap : fermer</div>
   </form>
-  <section id="todos" class="panel hidden"></section>
-  <main id="terms"><div id="empty">Choisis une session dans la liste, ou écris une tâche ci-dessus.</div></main>
-  <section id="tools" class="panel hidden"></section>
-  <footer id="status"></footer>
+  <form id="settings" class="hidden" autocomplete="off">
+    <div class="title">Réglages de l'interface</div>
+    <fieldset id="presets">
+      <legend>Dispositions enregistrées · Ctrl+Shift+D passe à la suivante</legend>
+      <div id="preset-list"></div>
+      <div class="preset-new">
+        <input id="preset-name" placeholder="Nom de la disposition actuelle" maxlength="40" spellcheck="false" />
+        <button type="button" id="preset-save">Enregistrer</button>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Disposition : glisse les blocs d'une zone à l'autre</legend>
+      <div id="lay">
+        <div class="lz side" data-zone="left"><span class="lzt">Gauche</span></div>
+        <div class="lmid">
+          <div class="lz" data-zone="top"><span class="lzt">Haut</span></div>
+          <div class="lterm">Terminal</div>
+          <div class="lz" data-zone="bottom"><span class="lzt">Bas</span></div>
+        </div>
+        <div class="lz side" data-zone="right"><span class="lzt">Droite</span></div>
+      </div>
+      <div class="lz hz" data-zone="hidden"><span class="lzt">Masqués</span></div>
+      <div class="note">Au clavier, sur un bloc : ← → change de zone, ↑ ↓ change l'ordre. Sur le côté, tire le bord de la zone pour changer sa largeur. La liste des sessions ne se masque pas ici : Ctrl+Shift+L.</div>
+    </fieldset>
+    <div id="settings-show"></div>
+    <div class="foot"><span>Appliqué tout de suite · Échap : fermer</span><button type="button" id="settings-reset">Réinitialiser</button></div>
+  </form>
   <div id="notice" class="hidden"></div>
   <script src="renderer.js"></script>
 </body>

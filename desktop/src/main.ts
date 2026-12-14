@@ -10,7 +10,7 @@
 import { app, BrowserWindow, ipcMain, shell, dialog, clipboard } from 'electron';
 import { createServer, type IncomingMessage } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
@@ -20,6 +20,7 @@ import { listSessions, deleteSession, getSessionInfo, renameSession } from '@ant
 import { loadConfig, discoverRepos, expand } from '../../src/core/config.js';
 import { readGit, type GitInfo } from '../../src/core/git.js';
 import { Runner, terminalCommand } from './runs.js';
+import { reposStatus } from './repos.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -483,14 +484,36 @@ ipcMain.handle('delete-session', async (_e, o: { tabId?: string; sessionId?: str
   }
   return { ok: true, note: 'Session supprimée' };
 });
+/**
+ * The sessions running on this machine, as Claude Code lists them for scripts (`claude agents --json`).
+ * Their `name` is the address other sessions send messages to (SendMessage / ListAgents).
+ */
+type LiveAgent = { sessionId?: string; name?: string; pid?: number; status?: string };
+function liveAgents(): Promise<LiveAgent[]> {
+  const [file, argv] = claudeCommand(['agents', '--json']);
+  const env = { ...process.env };
+  delete env.CLAUDECODE; delete env.CLAUDE_CODE_CHILD_SESSION; // not a child of one of our sessions
+  return new Promise(res => execFile(file, argv, { timeout: 8000, windowsHide: true, maxBuffer: 4e6, env }, (_err, out) => {
+    try { const a = JSON.parse(String(out)); res(Array.isArray(a) ? a : []); } catch { res([]); }
+  }));
+}
+
 /** Details of a session for the info sheet: an open tab and/or its transcript. */
 ipcMain.handle('session-info', async (_e, o: { tabId?: string; sessionId?: string }) => {
   const tab = tabs.find(t => (o.tabId && t.id === o.tabId) || (o.sessionId && t.sessionId === o.sessionId));
   const sessionId = o.sessionId ?? tab?.sessionId;
   const e = existing.find(x => x.sessionId === sessionId);
   const dir = tab?.cwd ?? e?.cwd;
-  const info = sessionId ? await getSessionInfo(sessionId, dir ? { dir } : undefined).catch(() => undefined) ?? e : undefined;
+  const [info, agents] = await Promise.all([
+    sessionId ? getSessionInfo(sessionId, dir ? { dir } : undefined).catch(() => undefined) : Promise.resolve(undefined),
+    sessionId ? liveAgents() : Promise.resolve([] as LiveAgent[]),
+  ]);
+  // Only a running session can be messaged. Its name must be unique (case aside) to be reached by name alone.
+  const me = sessionId ? agents.find(a => a.sessionId === sessionId) : undefined;
+  const same = me?.name ? agents.filter(a => a !== me && a.name?.toLowerCase() === me.name!.toLowerCase()).length : 0;
+  const peer = { live: !!me, name: me?.name || undefined, shared: same };
   return {
+    peer,
     title: tab?.title ?? (info?.customTitle || info?.summary || info?.firstPrompt || sessionId || ''),
     sessionId, cwd: dir ?? info?.cwd,
     branch: tab?.git?.branch ?? info?.gitBranch,
@@ -554,6 +577,12 @@ ipcMain.handle('pick-folder', async () => {
   return r.canceled ? undefined : r.filePaths[0];
 });
 ipcMain.on('set-group', (_e, g: 'state' | 'project') => { cfg.agentsGroupBy = g; changed(); });
+// The "Dépôts" view: links, pipelines and open PRs of a profile's projects (see repos.ts).
+// Answers at once with what is known; the update comes as a 'repos' message.
+ipcMain.handle('repos-status', (_e, profile: string, force?: boolean) => {
+  const p = profiles.find(x => x.name === profile) ?? profiles[0];
+  return reposStatus(p.name, p.repos, !!force, s => send('repos', p.name, s));
+});
 ipcMain.on('open-external', (_e, url: string) => { if (/^https?:\/\//.test(url)) void shell.openExternal(url); });
 // The clipboard is no longer reachable from the preload (Electron 45), so it goes through here.
 ipcMain.handle('clipboard-read', async () => (await clipboard.readText()) ?? '');
