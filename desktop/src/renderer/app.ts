@@ -258,6 +258,16 @@ function termFor(id: string): Term {
   term.loadAddon(new WebLinksAddon((_e, url) => window.ccp.openExternal(url)));
   term.open(el);
   term.onData(d => window.ccp.input(id, d));
+  // OSC 52 ("c;<base64>"): how Claude Code copies what you select with the mouse, and /copy. xterm.js ignores it
+  // by default. Write only: a read request ("?") gets no answer, so a program can't see the clipboard.
+  term.parser.registerOscHandler(52, data => {
+    const b64 = data.slice(data.indexOf(';') + 1);
+    if (!b64 || b64 === '?') return true;
+    let text: string;
+    try { text = new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0))); } catch { return true; }
+    window.ccp.writeClipboard(text).catch(() => notice('Copie impossible'));
+    return true;
+  });
   // Scrollbar: visible while the wheel turns, and while you are up in the history (see styles.css).
   let wheelTimer: number | undefined;
   const scrolledUp = () => el.classList.toggle('scrolled', term.buffer.active.viewportY < term.buffer.active.baseY);

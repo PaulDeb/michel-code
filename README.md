@@ -116,7 +116,7 @@ Sous les sessions ouvertes, pour le projet de la session :
 
 ### Terminal
 
-`Ctrl+C` copie s'il y a une sélection (sinon il interrompt Claude), `Ctrl+V` colle du texte ou une image (capture d'écran, image copiée), que Claude Code joint au message, `Shift+Entrée` fait un retour à la ligne dans le message, les liens sont cliquables. La barre de défilement n'apparaît que quand tu fais défiler. Quand `claude` s'arrête, `Entrée` le relance sur la même session.
+Sélectionner du texte à la souris dans Claude Code le copie (il affiche « copied … to clipboard »). `Ctrl+C` copie s'il y a une sélection du terminal, faite avec `Shift` + souris (sinon il interrompt Claude), `Ctrl+V` colle du texte ou une image (capture d'écran, image copiée), que Claude Code joint au message, `Shift+Entrée` fait un retour à la ligne dans le message, les liens sont cliquables. La barre de défilement n'apparaît que quand tu fais défiler. Quand `claude` s'arrête, `Entrée` le relance sur la même session.
 
 ## Raccourcis
 
